@@ -344,8 +344,8 @@ function defaultSettings() {
   // Migrate the v1 list if this phone had one, else Mike's current work.
   var old = load('runs', null);
   var list = old || [
-    { run: '6-9', relief: '10:10', days: [0, 1, 2, 3] },
-    { run: '189-2', relief: '17:15', days: [0, 1, 2, 3] }
+    { run: '6-9', relief: '10:05', days: [0, 1, 2, 3] },
+    { run: '189-2', relief: '17:10', days: [0, 1, 2, 3] }
   ];
   list.forEach(function (r) { (r.days || []).forEach(function (d) { week[d].push({ run: r.run, relief: r.relief || '' }); }); });
   return migrateSettings({ v: 2, bookingStart: '2026-10-21', bookingEnd: '', week: week, special: [], pay: {} });
@@ -774,7 +774,7 @@ function refreshToday() {
   busyToday = true;
   if (!box.innerHTML) box.innerHTML = spHtml + '<div class="card muted">Loading…</div>';
   setStamp('Updating…');
-  call('getRuns', [rp.map(function (p) { return { run: p.run, relief: p.relief }; })], function (res) {
+  call('getRuns', [rp.map(function (p) { return { run: p.run, relief: startToRelief(p.relief) }; })], function (res) {
     busyToday = false;
     captureBuses(iso, res);
     if (tab !== 'today') return;
@@ -880,7 +880,7 @@ document.getElementById('bBtn').onclick = doBusLookup;
 document.getElementById('bNum').addEventListener('keydown', function (e) { if (e.key === 'Enter') doBusLookup(); });
 
 /* ================= hours & pay ================= */
-var EARLY_MIN = 5;               // be at the relief point 5 min early
+var EARLY_MIN = 5;               // My work "Start" is already 5 min before the relief; relief = start + 5 (only for finding the relief point)
 var TYPES = [['reg', 'Regular'], ['ot', 'Overtime'], ['stat', 'Stat holiday'], ['sick', 'Sick'], ['vac', 'Vacation'], ['off', 'Off']];
 var LOGS = {};                   // periodStart -> { days: {iso: entry}, auto: {'iso|run': busId} }
 var H = { ps: null, plans: {}, planKey: null, planning: false, open: null, draft: null };
@@ -903,9 +903,10 @@ function normTime(t) {
   return pad2(h) + ':' + pad2(m);
 }
 function mins(t) { var n = normTime(t); if (!n) return null; return +n.slice(0, 2) * 60 + +n.slice(3, 5); }
-function minusEarly(relief) {
-  var m = mins(relief); if (m == null) return '';
-  m -= EARLY_MIN; if (m < 0) m += 1440;
+/** My work start time -> relief time at the stop (start + 5 min). Used only to find the relief point on the schedule. */
+function startToRelief(start) {
+  var m = mins(start); if (m == null) return start || '';
+  m = (m + EARLY_MIN) % 1440;
   return pad2(Math.floor(m / 60)) + ':' + pad2(m % 60);
 }
 function pieceMins(p) {
@@ -955,7 +956,7 @@ function nowHHMM() { var d = new Date(); return new Intl.DateTimeFormat('en-CA',
 /** When your piece of a run ends (epoch seconds), from My work's finish, else the end of the run's last trip. */
 function pieceEndEpoch(iso, r) {
   var bp = runPieces(workOn(iso).pieces).filter(function (p) { return p.run === r.input; })[0];
-  var f = bp && mins(bp.finish), rel = bp && mins(bp.relief);
+  var f = bp && mins(bp.finish), rel = bp && mins(startToRelief(bp.relief));
   if (f != null && rel != null && r.relief) return r.relief.schedEpoch + (((f - rel) % 1440 + 1440) % 1440) * 60;
   var last = r.trips[r.trips.length - 1];
   return last ? (last.endEpoch || last.startEpoch + 3600) : 0;
@@ -1069,7 +1070,7 @@ function dayView(iso, bookedOnly) {
       var pl = plan[i] || {};
       return {
         run: p.run,
-        start: pl.start || minusEarly(p.relief),
+        start: pl.start || normTime(p.relief) || '',
         finish: normTime(p.finish) || pl.finish || '',
         bus: busFor(lg, iso, p.run),
         routes: (pl.routes || []).join(', '),
@@ -1318,7 +1319,8 @@ function renderHours() {
     for (var i = 0; i < 14; i++) {
       var d = addDays(ps, i), w = workOn(d);
       var wr = runPieces(w.pieces);
-      if (wr.length) req.push({ date: d, pieces: wr });
+      // the server takes 5 min off the relief, so send start + 5 and get your start back unchanged
+      if (wr.length) req.push({ date: d, pieces: wr.map(function (p) { var q = clone(p); q.relief = startToRelief(p.relief); return q; }) });
     }
     var key = JSON.stringify(req);
     if (req.length && H.planKey !== key) {
@@ -1329,7 +1331,7 @@ function renderHours() {
         if (tab === 'hours' && H.ps === ps) drawHours();
       }, function (e) {
         H.planning = false; H.planKey = null;
-        setHoursState('Couldn\'t read the schedule (' + (e.message || e) + '). Times use your relief minus 5 min.');
+        setHoursState('Couldn\'t read the schedule (' + (e.message || e) + '). Times use your start times as entered.');
         if (tab === 'hours') drawHours();
       });
     }
@@ -1373,7 +1375,7 @@ function drawHours() {
   document.getElementById('hDays').innerHTML =
     (H.planning ? '<div class="sub" style="margin-bottom:4px">Reading the schedule…</div>' : '') +
     '<div class="wk">Week 1</div>' + rows[0] + '<div class="wk" style="margin-top:10px">Week 2</div>' + rows[1] +
-    '<div class="sub" style="margin-top:8px">Tap a day to change times, bus, routes or add notes. Start = relief minus 5 min.</div>';
+    '<div class="sub" style="margin-top:8px">Tap a day to change times, bus, routes or add notes. Start = the start time from My work, as entered.</div>';
   wireHours();
 }
 
