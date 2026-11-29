@@ -1700,13 +1700,57 @@ document.addEventListener('focusout', function (e) {
 });
 
 /* ---------- My work ---------- */
+var WEDIT = null;   // My work piece being edited: 'w|i|j', 'h|sun|d|j' or 's|i|j'
+function editBtn(delAttr) { return '<button ' + delAttr.replace('data-del', 'data-edit') + ' title="Edit" class="pedit">✎</button>'; }
 function pieceHtml(p, delAttr) {
-  if (p.spare) return '<span class="piece"><b>Spare ' + esc(p.spare) + '</b><button ' + delAttr + ' title="Remove">×</button></span>';
+  var on = WEDIT && delAttr === 'data-del="' + WEDIT + '"' ? ' style="outline:2px solid var(--accent,#06c)"' : '';
+  if (p.spare) return '<span class="piece"' + on + '><b>Spare ' + esc(p.spare) + '</b>' + editBtn(delAttr) + '<button ' + delAttr + ' title="Remove">×</button></span>';
   var t = p.relief ? ' · ' + esc(p.relief) + (p.finish ? '–' + esc(p.finish) : '') : (p.finish ? ' · to ' + esc(p.finish) : '');
   var n = clcCount(p.clc);
-  return '<span class="piece">' + esc(p.run) + t + (p.loose ? ' <b title="Loose piece">· loose</b>' : '') +
+  return '<span class="piece"' + on + '>' + esc(p.run) + t + (p.loose ? ' <b title="Loose piece">· loose</b>' : '') +
     ' <a href="javascript:void 0" class="clcChip" ' + delAttr.replace('data-del', 'data-clc') + ' title="Tap to change CLC breaks" style="color:var(--accent,#06c)">· CLC ' + n + '</a>' +
-    '<button ' + delAttr + ' title="Remove">×</button></span>';
+    editBtn(delAttr) + '<button ' + delAttr + ' title="Remove">×</button></span>';
+}
+/** The piece list for a My work day key ('w|i', 'h|sun|d', 's|i'). Returns a copy for holiday weeks; use setWorkList to save. */
+function workList(k) {
+  var p = k.split('|');
+  if (p[0] === 'w') return settings.week[+p[1]] || (settings.week[+p[1]] = []);
+  if (p[0] === 'h') return hGet(p[1], +p[2]);
+  return settings.special[+p[1]].pieces;
+}
+function setWorkList(k, list) {
+  var p = k.split('|');
+  if (p[0] === 'w') settings.week[+p[1]] = list; else if (p[0] === 'h') hSet(p[1], +p[2], list); else settings.special[+p[1]].pieces = list;
+}
+function editDayKey() { var p = WEDIT.split('|'); p.pop(); return p.join('|'); }
+/** Other days that have the same run piece (same run + start), where "change them too" applies. */
+function sameRunDays(dayKey, pc) {
+  if (pc.spare) return [];
+  var kind = dayKey.split('|')[0], keys = [];
+  if (kind === 'w') for (var i = 0; i < 14; i++) keys.push('w|' + i);
+  else if (kind === 'h') { var sun = dayKey.split('|')[1]; for (var d = 0; d < 7; d++) keys.push('h|' + sun + '|' + d); }
+  return keys.filter(function (k) {
+    return k !== dayKey && workList(k).some(function (q) { return !q.spare && q.run === pc.run && (q.relief || '') === (pc.relief || ''); });
+  });
+}
+function pieceEditorHtml(dayKey) {
+  var j = +WEDIT.split('|').pop(), pc = workList(dayKey)[j];
+  if (!pc) { WEDIT = null; return ''; }
+  var sp = !!pc.spare, others = sameRunDays(dayKey, pc), n = clcCount(pc.clc);
+  var h = '<div class="pEditor" style="margin-top:6px;padding:8px;border-radius:10px;background:var(--hl)"><div class="sub"><b>Edit ' + (sp ? 'spare' : esc(pc.run)) + '</b> (change what you need, then Save)</div>';
+  if (sp) h += '<div class="adder"><input class="peSpare tm" style="width:110px" inputmode="numeric" maxlength="5" placeholder="Spare time" value="' + esc(pc.spare) + '"></div>';
+  else {
+    h += '<div class="adder" style="flex-wrap:wrap">' +
+      '<input class="peRun" placeholder="Run" style="flex:1 1 80px;min-width:80px" value="' + esc(pc.run) + '">' +
+      '<input class="peRel tm" placeholder="Start" style="width:76px" inputmode="numeric" maxlength="5" value="' + esc(pc.relief || '') + '">' +
+      '<input class="peFin tm" placeholder="Finish" style="width:76px" inputmode="numeric" maxlength="5" value="' + esc(pc.finish || '') + '"></div>' +
+      '<div class="row" style="gap:6px;margin-top:6px;font-size:14px"><span>CLC breaks</span><select class="peClc" style="width:auto">' +
+      [0, 1, 2].map(function (v) { return '<option value="' + v + '"' + (v === n ? ' selected' : '') + '>' + v + '</option>'; }).join('') + '</select></div>' +
+      '<label class="row" style="gap:6px;margin-top:6px;cursor:pointer;font-size:14px"><input type="checkbox" class="peLoose" style="width:auto"' + (pc.loose ? ' checked' : '') + '>Loose piece (biddable tripper)</label>';
+    if (others.length) h += '<label class="row" style="gap:6px;margin-top:6px;cursor:pointer;font-size:14px"><input type="checkbox" class="peAll" style="width:auto" checked>' +
+      'Also change ' + esc(pc.run) + (pc.relief ? ' ' + esc(pc.relief) : '') + ' on the other ' + others.length + ' day' + (others.length > 1 ? 's' : '') + (dayKey[0] === 'h' ? ' this week' : '') + '</label>';
+  }
+  return h + '<div class="row" style="gap:6px;margin-top:8px"><button class="small primary peSave">Save</button><button class="small peCancel">Cancel</button></div></div>';
 }
 function adderHtml(kind, idx) {
   var h = '<div class="seg aKind" style="margin-top:6px"><button class="on" data-kind="run">Run</button><button data-kind="spare">General spare</button></div>' +
@@ -1761,7 +1805,8 @@ function renderWork() {
         h += '<div class="dayrow"><div class="row"><div class="dname">' + DAYS_SUN[d] + '</div><div class="grow">' +
           (ps.length ? ps.map(function (p, j) { return pieceHtml(p, 'data-del="h|' + sun + '|' + d + '|' + j + '"'); }).join('') : '<span class="muted">Off</span>') +
           ' <button class="link" data-open="h' + key + '">+ add</button></div></div>' +
-          '<div class="hidden" id="add-h' + key + '">' + adderHtml('h', key) + '</div></div>';
+          '<div class="hidden" id="add-h' + key + '">' + adderHtml('h', key) + '</div>' +
+          (WEDIT && editDayKey() === 'h|' + sun + '|' + d ? pieceEditorHtml('h|' + sun + '|' + d) : '') + '</div>';
       }
     });
   } else [0, 1].forEach(function (w) {
@@ -1771,7 +1816,8 @@ function renderWork() {
       h += '<div class="dayrow"><div class="row"><div class="dname">' + DAYS_SUN[d] + '</div><div class="grow">' +
         (ps.length ? ps.map(function (p, j) { return pieceHtml(p, 'data-del="w|' + i + '|' + j + '"'); }).join('') : '<span class="muted">Off</span>') +
         ' <button class="link" data-open="w' + i + '">+ add</button></div></div>' +
-        '<div class="hidden" id="add-w' + i + '">' + adderHtml('w', i) + '</div></div>';
+        '<div class="hidden" id="add-w' + i + '">' + adderHtml('w', i) + '</div>' +
+        (WEDIT && editDayKey() === 'w|' + i ? pieceEditorHtml('w|' + i) : '') + '</div>';
     }
   });
   document.getElementById('weekRows').innerHTML = h;
@@ -1791,7 +1837,8 @@ function renderWork() {
         (reg.length ? reg.map(function (p) { return p.spare ? 'Spare ' + esc(p.spare) : esc(p.run) + (p.relief ? ' ' + esc(p.relief) : ''); }).join(', ') : 'none (that day is off)') + '</div>';
     } else if (sp.mode === 'custom') {
       s += '<div style="margin-top:4px">' + (sp.pieces.length ? sp.pieces.map(function (p, j) { return pieceHtml(p, 'data-del="s|' + i + '|' + j + '"'); }).join('') : '<span class="muted">No runs yet</span>') +
-        ' <button class="link" data-open="s' + i + '">+ add</button></div><div class="hidden" id="add-s' + i + '">' + adderHtml('s', i) + '</div>';
+        ' <button class="link" data-open="s' + i + '">+ add</button></div><div class="hidden" id="add-s' + i + '">' + adderHtml('s', i) + '</div>' +
+        (WEDIT && editDayKey() === 's|' + i ? pieceEditorHtml('s|' + i) : '');
     }
     s += '</div>';
   });
@@ -1874,12 +1921,46 @@ function wireWork() {
   });
   [].forEach.call(root.querySelectorAll('[data-del]'), function (b) {
     b.onclick = function () {
-      var p = b.getAttribute('data-del').split('|');
+      var p = b.getAttribute('data-del').split('|'); WEDIT = null;
       if (p[0] === 'h') { var hl = hGet(p[1], +p[2]); hl.splice(+p[3], 1); hSet(p[1], +p[2], hl); }
       else if (p[0] === 'w') settings.week[+p[1]].splice(+p[2], 1); else settings.special[+p[1]].pieces.splice(+p[2], 1);
       workChanged();
     };
   });
+  [].forEach.call(root.querySelectorAll('[data-edit]'), function (b) {
+    b.onclick = function () { var k = b.getAttribute('data-edit'); WEDIT = WEDIT === k ? null : k; renderWork(); };
+  });
+  var pe = root.querySelector('.pEditor');
+  if (pe) {
+    var f0 = pe.querySelector('input'); if (f0) f0.focus();
+    pe.querySelector('.peCancel').onclick = function () { WEDIT = null; renderWork(); };
+    pe.querySelector('.peSave').onclick = function () {
+      var dayKey = editDayKey(), j = +WEDIT.split('|').pop(), list = workList(dayKey), old = list[j];
+      if (!old) { WEDIT = null; return renderWork(); }
+      var upd;
+      if (old.spare) {
+        var st = normTime(pe.querySelector('.peSpare').value);
+        if (!st) { toast('Type your spare time, like 1230'); return; }
+        upd = { spare: st };
+      } else {
+        var run = pe.querySelector('.peRun').value.trim(), rel = normTime(pe.querySelector('.peRel').value), fin = normTime(pe.querySelector('.peFin').value);
+        if (!run) { toast('Type a run number'); return; }
+        if (rel === null || fin === null) { toast('Use 24 h times, like 1010'); return; }
+        upd = clone(old); upd.run = run; upd.clc = clcCount(pe.querySelector('.peClc').value);
+        if (rel) upd.relief = rel; else delete upd.relief;
+        if (fin) upd.finish = fin; else delete upd.finish;
+        if (pe.querySelector('.peLoose').checked) upd.loose = true; else delete upd.loose;
+      }
+      var all = pe.querySelector('.peAll'), keys = all && all.checked ? sameRunDays(dayKey, old) : [];
+      list[j] = upd; setWorkList(dayKey, list);
+      keys.forEach(function (k) {
+        var l = workList(k).map(function (q) { return !q.spare && q.run === old.run && (q.relief || '') === (old.relief || '') ? clone(upd) : q; });
+        setWorkList(k, l);
+      });
+      WEDIT = null; workChanged();
+      toast(keys.length ? 'Changed on ' + (keys.length + 1) + ' days' : 'Saved');
+    };
+  }
   [].forEach.call(root.querySelectorAll('[data-smode]'), function (b) {
     b.onclick = function () { var p = b.getAttribute('data-smode').split('|'); settings.special[+p[0]].mode = p[1]; workChanged(); };
   });
@@ -1887,7 +1968,7 @@ function wireWork() {
     c.onchange = function () { settings.special[+c.getAttribute('data-sstat')].stat = c.checked; workChanged(); };
   });
   [].forEach.call(root.querySelectorAll('[data-sdel]'), function (b) {
-    b.onclick = function () { settings.special.splice(+b.getAttribute('data-sdel'), 1); workChanged(); };
+    b.onclick = function () { WEDIT = null; settings.special.splice(+b.getAttribute('data-sdel'), 1); workChanged(); };
   });
   [].forEach.call(root.querySelectorAll('[data-cdel]'), function (b) {
     b.onclick = function () { settings.clerk.splice(+b.getAttribute('data-cdel'), 1); workChanged(); };
