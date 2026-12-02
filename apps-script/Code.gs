@@ -1,5 +1,5 @@
 /**
- * OC Transpo Run Tracker - server side (Google Apps Script)   v4.0
+ * OC Transpo Run Tracker - server side (Google Apps Script)   v4.4
  *
  * Finds which bus is on a run (e.g. 189-2), where it is, how late it is,
  * when it should reach your relief point, and where any bus number is.
@@ -19,6 +19,9 @@
  * v3.3 detour alerts: reads OC Transpo's public alerts RSS feed (their live API has no alerts yet),
  *   shows alerts for the routes on your runs, and remembers which ones you paused.
  *   Run testAlerts() from the editor to see every alert and the routes it was matched to.
+ *
+ * v4.4: settings can be bigger than one property (upcoming booking, older bookings, leave), so they are
+ *   split over settings, settings_1, settings_2 ... Hours logs older than a year are deleted when a log is saved.
  */
 
 var TZ = 'America/Toronto';
@@ -44,7 +47,7 @@ var API_FUNCS = {
   getSettings: getSettings, saveSettings: saveSettings,
   getLog: getLog, saveLog: saveLog, planDays: planDays,
   getAlerts: getAlerts, saveDetourPauses: saveDetourPauses,
-  ping: function () { return { ok: true, version: '4.1' }; }
+  ping: function () { return { ok: true, version: '4.4' }; }
 };
 
 function doGet(e) {
@@ -447,15 +450,29 @@ function getStops(haveStamp) {
 }
 
 /** Your saved work (booking, weekly, holidays, pay rates). Stored in your Google account so phone and laptop match. */
+var SETTINGS_CHUNK = 8000;   // one property holds about 9 KB
+var SETTINGS_MAX_PARTS = 12;
+
 function getSettings() {
-  var s = PropertiesService.getUserProperties().getProperty('settings');
-  return s ? JSON.parse(s) : null;
+  var props = PropertiesService.getUserProperties(), all = props.getProperties();
+  var s = all.settings;
+  if (!s) return null;
+  var n = parseInt(all.settings_n || '1', 10) || 1;
+  for (var i = 1; i < n; i++) s += all['settings_' + i] || '';
+  return JSON.parse(s);
 }
 
 function saveSettings(obj) {
-  var s = JSON.stringify(obj);
-  if (s.length > 8500) throw new Error('Too many saved runs to store.');
-  PropertiesService.getUserProperties().setProperty('settings', s);
+  // non-ASCII as \uXXXX so every character is one byte and the parts stay under the size limit
+  var s = JSON.stringify(obj).replace(/[\u0080-\uffff]/g, function (c) { return '\\u' + ('000' + c.charCodeAt(0).toString(16)).slice(-4); });
+  var n = Math.max(1, Math.ceil(s.length / SETTINGS_CHUNK));
+  if (n > SETTINGS_MAX_PARTS) throw new Error('Too much saved work to store. Delete some old special days or bookings.');
+  var props = PropertiesService.getUserProperties(), old = parseInt(props.getProperty('settings_n') || '1', 10) || 1, put = {};
+  put.settings = s.slice(0, SETTINGS_CHUNK);
+  for (var i = 1; i < n; i++) put['settings_' + i] = s.slice(i * SETTINGS_CHUNK, (i + 1) * SETTINGS_CHUNK);
+  put.settings_n = String(n);
+  props.setProperties(put);
+  for (var j = n; j < old; j++) props.deleteProperty('settings_' + j);
   return true;
 }
 
@@ -472,7 +489,18 @@ function saveLog(periodStart, obj) {
   var s = JSON.stringify(obj);
   if (s.length > 9000) throw new Error('This pay period has too much saved text. Shorten some notes.');
   PropertiesService.getUserProperties().setProperty('log_' + periodStart, s);
+  pruneLogs_();
   return true;
+}
+
+/** Keep one year: delete pay periods that ended more than 365 days ago. */
+function pruneLogs_() {
+  var props = PropertiesService.getUserProperties();
+  var cut = Utilities.formatDate(new Date(Date.now() - (365 + 13) * 86400000), TZ, 'yyyy-MM-dd');   // period start + 13 days = its last day
+  props.getKeys().forEach(function (k) {
+    var m = /^log_(\d{4}-\d{2}-\d{2})$/.exec(k);
+    if (m && m[1] < cut) props.deleteProperty(k);
+  });
 }
 
 /**

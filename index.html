@@ -105,6 +105,7 @@
   .tag.stat { color: #fff; background: #6b3fa0; }
   .tag.sick { color: #fff; background: #b45309; }
   .tag.vac { color: #fff; background: #0f766e; }
+  .tag.lv, .tag.lfam, .tag.lmed { color: #fff; background: #0e7490; }
   .tag.sun { color: #fff; background: #9d174d; }
   .tag.spare { color: #fff; background: #4338ca; }
   .spmode .aRun, .spmode .aFin, .spmode .aLooseRow { display: none !important; }
@@ -237,15 +238,18 @@
           • <b>Extended</b> (extra trips picked up at the end of a shift): counts toward the 80 h only, no daily OT<br>
           • <b>Booking clerk:</b> +$0.50/h premium for clerk hours, and your booked bus work is paid as usual. Extra session (double), or a clerk shift on a weekday off: OT + the premium, not toward the 80<br>
           • <b>Stat:</b> 8 h regular, plus 1.5× for any hours worked<br>
-          • <b>Sick:</b> 90%, 8 h (or the full day if it's 8:54 or more)<br>
+          • <b>Sick:</b> your whole shift at 90%, however long it is (an 8:05 shift pays 8:05 at 90%)<br>
+          • <b>Booked off sick part way through:</b> regular for the time you worked, then 90% for the rest of the shift (Hours tab, "Booked off sick at")<br>
           • <b>Vacation:</b> 8 h regular<br>
+          • <b>Legislative Leave (Family):</b> 5 a year (resets Jan 1, no carry-over). The first 3 pay 8 h, the last 2 are unpaid<br>
+          • <b>Legislative Leave (Medical Appt):</b> 10 a year (resets Jan 1, no carry-over), 8 h each<br>
           • <b>Sunday:</b> +25% on the whole shift, or +50% if it finishes after 23:30<br>
           • <b>General spare, standby:</b> paid from standby start until your bus starts, up to 2 h. If the work was picked after 2 h on standby, all of it is paid. No work = 8 h. Standby days are topped up to 8 h.<br>
           • <b>General spare, phone call</b> (9:30 and later): 30 min Callup. Doesn't count toward OT.<br>
           • <b>All general spare</b> for the whole pay period: OT daily after 8 h. Any booked shift in the period (booked spare, regular run, stat included): OT after 80 h.
         </div>
         <h2 style="margin-top:14px">Overtime</h2>
-        <div class="sub">Days marked <b>Overtime</b> are all OT. The 80 h counts only hours you actually work (regular + stat worked). Stat pay, CLC breaks, sick, vacation and Sunday premium don't count.</div>
+        <div class="sub">Days marked <b>Overtime</b> are all OT. The 80 h counts only hours you actually work (regular + stat worked). Stat pay, CLC breaks, sick, vacation, legislative leave and Sunday premium don't count.</div>
         <label class="row" style="margin-top:8px;cursor:pointer"><input type="checkbox" id="otExtra" style="width:auto">
           <span>Extra time on a regular day is OT</span></label>
         <div class="sub" style="margin-left:28px">If you edit a day so it's longer than your booked work, the extra is OT.</div>
@@ -268,13 +272,21 @@
   <section id="tab-work" class="hidden">
     <div class="card">
       <h2>Booking</h2>
-      <div class="sub">Your regular work applies between these dates. Leave Finish blank if you're not sure yet.</div>
-      <div class="row" style="margin-top:8px">
-        <div class="grow"><label class="f">Start</label><input type="date" id="wStart"></div>
-        <div class="grow"><label class="f">Finish</label><input type="date" id="wEnd"></div>
+      <div class="seg" id="bkSeg" style="margin:4px 0 6px"><button data-bk="cur" class="on">This booking</button><button data-bk="next">Upcoming booking</button></div>
+      <div id="bkNone" class="hidden">
+        <div class="sub">Enter your next booking ahead of time: start and finish dates, daily and weekend work, holidays, stats and vacations. It takes over by itself on its start date.</div>
+        <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><button class="primary" id="bkNewBlank">Start blank</button><button id="bkNewCopy">Copy this booking's work</button></div>
+      </div>
+      <div id="bkBody">
+        <div class="sub" id="bkNote">Your regular work applies between these dates. Leave Finish blank if you're not sure yet.</div>
+        <div class="row" style="margin-top:8px">
+          <div class="grow"><label class="f">Start</label><input type="date" id="wStart"></div>
+          <div class="grow"><label class="f">Finish</label><input type="date" id="wEnd"></div>
+        </div>
+        <div class="row" style="margin-top:8px"><button class="small hidden" id="bkDel">Delete upcoming booking</button></div>
       </div>
     </div>
-    <div class="card">
+    <div class="card" id="rotCard">
       <h2 id="rotTitle">2-week rotation</h2>
       <label class="row" style="gap:6px;margin:6px 0;cursor:pointer;font-size:14px"><input type="checkbox" id="wHoliday" style="width:auto">
         <span><b>Holiday spare</b> this booking (different work every week, Sun–Sat)</span></label>
@@ -300,13 +312,24 @@
       </div>
     </div>
     <div class="card">
-      <h2>Holidays &amp; special days</h2>
-      <div class="sub">On these dates, this replaces your rotation. Pick <b>Off</b>, <b>Regular</b> (your usual work that day) or <b>Custom</b> (add runs by hand). Tick <b>Stat</b> for a stat holiday.</div>
+      <h2>Holidays, stats, vacations &amp; leave</h2>
+      <div class="sub">On these dates, this replaces your booking (this one or the upcoming one). For a special day pick <b>Off</b>, <b>Regular</b> (your usual work that day) or <b>Custom</b> (add runs by hand). Tick <b>Stat</b> for a stat holiday. For a week or more, fill in <b>To</b> as well. Vacation and leave only go on days you're booked to work.</div>
       <div id="specialRows"></div>
-      <div class="row" style="margin-top:8px">
-        <input type="date" id="sDate" class="grow">
-        <button id="sAdd">Add date</button>
+      <div class="row" style="margin-top:8px;flex-wrap:wrap">
+        <div class="grow"><label class="f">From</label><input type="date" id="sDate"></div>
+        <div class="grow"><label class="f">To (optional)</label><input type="date" id="sTo"></div>
       </div>
+      <div class="row" style="margin-top:6px">
+        <select id="sKind" class="grow">
+          <option value="special">Special day (set the work)</option>
+          <option value="stat">Stat holiday</option>
+          <option value="vac">Vacation</option>
+          <option value="lfam">Legislative Leave (Family)</option>
+          <option value="lmed">Legislative Leave (Medical Appt)</option>
+        </select>
+        <button id="sAdd">Add</button>
+      </div>
+      <div class="sub" id="leaveUsed" style="margin-top:8px"></div>
     </div>
     <div class="sub" id="saveState"></div>
     <div style="margin-top:10px"><button class="small" id="connBtn">App connection…</button></div>
@@ -374,6 +397,11 @@ function migrateSettings(s) {
   s.clerk = s.clerk || [];     // v3.5: booking clerk relief stints [{from, to, start, finish}]
   s.hweeks = s.hweeks || {};   // v3.7: holiday spare work, one week per booking week {sundayIso: [7 days of packed pieces]}
   s.holiday = !!s.holiday;
+  // v4.4: upcoming booking entered in advance (same fields as the current booking), older bookings kept a year,
+  // legislative leave used per date {iso: 'lfam' | 'lmed'}
+  s.next = s.next ? fixBooking(s.next) : null;
+  s.past = (s.past || []).map(fixBooking);
+  s.leave = s.leave || {};
   var p = s.pay || {};
   if (!p.rates) {
     var first = { from: '2000-01-01', reg: p.reg || '', ot: p.ot || '', stat: p.stat || '', sick: p.sick || '' };
@@ -387,7 +415,72 @@ function migrateSettings(s) {
   s.pay = p;
   return s;
 }
+/** A booking object: {bookingStart, bookingEnd, week: 14 days, holiday, hweeks}. The current booking is `settings` itself. */
+function fixBooking(b) {
+  b.bookingStart = b.bookingStart || ''; b.bookingEnd = b.bookingEnd || '';
+  b.week = b.week && b.week.length === 14 ? b.week : [[], [], [], [], [], [], [], [], [], [], [], [], [], []];
+  b.holiday = !!b.holiday; b.hweeks = b.hweeks || {};
+  return b;
+}
+function emptyBooking() { return fixBooking({}); }
+function bookingCopy(b) {
+  return { bookingStart: b.bookingStart || '', bookingEnd: b.bookingEnd || '', week: clone(b.week), holiday: !!b.holiday, hweeks: clone(b.hweeks || {}) };
+}
 var settings = migrateSettings(load('settings2', null)) || defaultSettings();
+var BK = settings;   // the booking being edited on My work: settings (this booking) or settings.next (upcoming)
+/** Which booking covers a date: upcoming (from its Start on), this one, or an older one (kept a year). */
+function bookingFor(iso) {
+  var n = settings.next;
+  if (n && n.bookingStart && iso >= n.bookingStart) return n;
+  if (!settings.bookingStart || iso >= settings.bookingStart) return settings;
+  var past = settings.past || [];
+  for (var i = past.length - 1; i >= 0; i--) {
+    if (past[i].bookingStart && past[i].bookingStart <= iso && (!past[i].bookingEnd || iso <= past[i].bookingEnd)) return past[i];
+  }
+  return settings;
+}
+/** Upcoming booking takes over on its Start date: this booking moves to the "older" list, the upcoming one becomes this one. */
+function rollBookings() {
+  var n = settings.next, today = serviceDate();
+  if (!n || !n.bookingStart || today < n.bookingStart) return false;
+  var old = bookingCopy(settings);
+  if (old.bookingStart) {
+    if (!old.bookingEnd || old.bookingEnd >= n.bookingStart) old.bookingEnd = addDays(n.bookingStart, -1);
+    settings.past = (settings.past || []).concat([old]);
+  }
+  settings.bookingStart = n.bookingStart; settings.bookingEnd = n.bookingEnd || '';
+  settings.week = n.week; settings.holiday = !!n.holiday; settings.hweeks = n.hweeks || {};
+  settings.next = null;
+  if (BK !== settings) BK = settings;
+  return true;
+}
+/* ---------- keep one year (v4.4) ----------
+ * Hours logs, special days, leave records, older bookings, holiday weeks and clerk dates older than a year are deleted.
+ * The server also deletes old logs when it saves one (Code.gs 4.4).
+ */
+var KEEP_DAYS = 365;
+function keepFrom() { return addDays(serviceDate(), -KEEP_DAYS); }
+function pruneOld() {
+  var cut = keepFrom(), changed = false;
+  try {
+    var dead = [];
+    for (var i = 0; i < localStorage.length; i++) {
+      var k = localStorage.key(i), m = /^log_(\d{4}-\d{2}-\d{2})$/.exec(k || '');
+      if (m && addDays(m[1], 13) < cut) dead.push(k);
+    }
+    dead.forEach(function (k) { localStorage.removeItem(k); });
+  } catch (e) {}
+  Object.keys(LOGS).forEach(function (ps) { if (addDays(ps, 13) < cut) delete LOGS[ps]; });
+  var keep = function (list, test) { var n = list.filter(test); if (n.length !== list.length) changed = true; return n; };
+  settings.special = keep(settings.special || [], function (s) { return s.date >= cut; });
+  settings.past = keep(settings.past || [], function (b) { return !b.bookingEnd || b.bookingEnd >= cut; });
+  settings.clerk = keep(settings.clerk || [], function (c) { return !c.to || c.to >= cut; });
+  Object.keys(settings.leave || {}).forEach(function (d) { if (d < cut) { delete settings.leave[d]; changed = true; } });
+  [settings].concat(settings.past).forEach(function (b) {
+    Object.keys(b.hweeks || {}).forEach(function (sun) { if (addDays(sun, 6) < cut) { delete b.hweeks[sun]; changed = true; } });
+  });
+  return changed;
+}
 
 /** Day of the 2-week rotation: 0 = Sunday Week 1 ... 13 = Saturday Week 2. */
 function rotIdx(iso) {
@@ -431,22 +524,27 @@ function fmtYmd(s) { return s ? MONTHS[+s.slice(4, 6) - 1] + ' ' + (+s.slice(6, 
 
 /** What you work on a date: special day first, then the weekly pattern inside the booking. */
 function workOn(iso) {
-  var regular = settings.week[rotIdx(iso)] || [];
   for (var i = 0; i < settings.special.length; i++) {
     var s = settings.special[i];
     if (s.date !== iso) continue;
-    var label = s.stat ? 'stat holiday' : 'special day';
-    if (s.mode === 'off') return { pieces: [], why: 'off (' + label + ')', stat: !!s.stat };
-    if (s.mode === 'regular') return { pieces: regular, why: label, stat: !!s.stat };
-    return { pieces: s.pieces || [], why: label, stat: !!s.stat };
+    var label = s.type ? typeName(s.type).toLowerCase() : s.stat ? 'stat holiday' : 'special day', r = { stat: !!s.stat, type: s.type || '' };
+    if (s.mode === 'off') { r.pieces = []; r.why = s.type ? label : 'off (' + label + ')'; }
+    else if (s.mode === 'regular') { r.pieces = bookedOn(iso).pieces; r.why = label; }
+    else { r.pieces = s.pieces || []; r.why = label; }
+    return r;
   }
-  if (settings.bookingStart && iso < settings.bookingStart) return { pieces: [], why: 'before your booking starts' };
-  if (settings.bookingEnd && iso > settings.bookingEnd) return { pieces: [], why: 'after your booking ends' };
-  if (settings.holiday) {
-    var hw = settings.hweeks[sundayOf(iso)];
-    return { pieces: hw ? hGet(sundayOf(iso), new Date(iso + 'T12:00:00Z').getUTCDay()) : [], why: hw ? '' : 'holiday spare week not entered yet' };
+  return bookedOn(iso);
+}
+/** Your booking's work on a date (rotation or holiday spare week), ignoring special days. */
+function bookedOn(iso) {
+  var b = bookingFor(iso);
+  if (b.bookingStart && iso < b.bookingStart) return { pieces: [], why: 'before your booking starts' };
+  if (b.bookingEnd && iso > b.bookingEnd) return { pieces: [], why: 'after your booking ends' };
+  if (b.holiday) {
+    var hw = b.hweeks[sundayOf(iso)];
+    return { pieces: hw ? hGet(sundayOf(iso), new Date(iso + 'T12:00:00Z').getUTCDay(), b) : [], why: hw ? '' : 'holiday spare week not entered yet' };
   }
-  return { pieces: regular, why: '' };
+  return { pieces: b.week[rotIdx(iso)] || [], why: '' };
 }
 /* ---------- holiday spare (v3.7) ----------
  * Different work every week (Sun-Sat) for the whole booking. Pieces are packed into short strings
@@ -466,15 +564,16 @@ function unpackPiece(t) {
   if (a[4] === 'L') p.loose = true;
   return p;
 }
-function hGet(sun, d) { var w = settings.hweeks[sun]; return w && w[d] ? w[d].map(unpackPiece) : []; }
-function hSet(sun, d, list) {
-  var w = settings.hweeks[sun] || (settings.hweeks[sun] = [[], [], [], [], [], [], []]);
+function hGet(sun, d, b) { var w = (b || BK).hweeks[sun]; return w && w[d] ? w[d].map(unpackPiece) : []; }
+function hSet(sun, d, list, b) {
+  b = b || BK;
+  var w = b.hweeks[sun] || (b.hweeks[sun] = [[], [], [], [], [], [], []]);
   w[d] = list.map(packPiece);
 }
-/** Sundays of every week in the booking (needs Start; uses 13 weeks if Finish is blank). */
+/** Sundays of every week in the booking being edited (needs Start; uses 13 weeks if Finish is blank). */
 function bookingWeeks() {
-  if (!settings.bookingStart) return [];
-  var first = sundayOf(settings.bookingStart), last = settings.bookingEnd ? sundayOf(settings.bookingEnd) : addDays(first, 7 * 12), out = [];
+  if (!BK.bookingStart) return [];
+  var first = sundayOf(BK.bookingStart), last = BK.bookingEnd ? sundayOf(BK.bookingEnd) : addDays(first, 7 * 12), out = [];
   for (var s = first; s <= last && out.length < 60; s = addDays(s, 7)) out.push(s);
   return out;
 }
@@ -881,7 +980,41 @@ document.getElementById('bNum').addEventListener('keydown', function (e) { if (e
 
 /* ================= hours & pay ================= */
 var EARLY_MIN = 5;               // My work "Start" is already 5 min before the relief; relief = start + 5 (only for finding the relief point)
-var TYPES = [['reg', 'Regular'], ['ot', 'Overtime'], ['stat', 'Stat holiday'], ['sick', 'Sick'], ['vac', 'Vacation'], ['off', 'Off']];
+var TYPES = [['reg', 'Regular'], ['ot', 'Overtime'], ['stat', 'Stat holiday'], ['sick', 'Sick'], ['vac', 'Vacation'],
+  ['lfam', 'Legislative Leave (Family)'], ['lmed', 'Legislative Leave (Medical Appt)'], ['off', 'Off']];
+/** Day types with no work: nothing driven, no CLC, no spare pay. */
+function noWork(t) { return t === 'off' || t === 'vac' || t === 'sick' || t === 'lfam' || t === 'lmed'; }
+/* ---------- legislative leave (v4.4) ----------
+ * Per calendar year, resets Jan 1, no carry-over. Family: 5 a year, the first 3 paid 8 h, the last 2 unpaid.
+ * Medical appointment: 10 a year, paid 8 h. Neither counts toward OT.
+ * settings.leave = {iso: 'lfam' | 'lmed'} for every leave day (from the Hours tab or My work), so the count works across pay periods.
+ */
+var LEAVE_MAX = { lfam: 5, lmed: 10 }, LEAVE_PAID = { lfam: 3, lmed: 10 };
+/** Day type for a date as it stands: your saved Hours entry (if that pay period is loaded), else My work. */
+function effType(iso) {
+  var lg = LOGS[periodStartOf(iso)];
+  if (lg && lg.days[iso]) return lg.days[iso].type;
+  var w = workOn(iso);
+  return w.type || '';
+}
+function syncLeave(iso) {
+  var t = effType(iso), had = settings.leave[iso];
+  if (t === 'lfam' || t === 'lmed') settings.leave[iso] = t; else delete settings.leave[iso];
+  return had !== settings.leave[iso];
+}
+function leaveDates(year, kind, plus) {
+  var l = Object.keys(settings.leave).filter(function (d) { return d.slice(0, 4) === year && settings.leave[d] === kind; });
+  if (plus && plus.slice(0, 4) === year && l.indexOf(plus) < 0) l.push(plus);
+  return l.sort();
+}
+function leaveCount(year, kind) { return leaveDates(year, kind).length; }
+/** Which leave day of the year this is (1 = first). */
+function leaveNo(iso, kind) { return leaveDates(iso.slice(0, 4), kind, iso).indexOf(iso) + 1; }
+function leavePaid(iso, kind) { return leaveNo(iso, kind) <= LEAVE_PAID[kind]; }
+function leaveText(iso, kind) {
+  var n = leaveNo(iso, kind), max = LEAVE_MAX[kind];
+  return shortDate(iso) + ': ' + n + ' of ' + max + (n > max ? ' (over the limit, unpaid)' : n > LEAVE_PAID[kind] ? ' (unpaid)' : ' (paid 8 h)');
+}
 var LOGS = {};                   // periodStart -> { days: {iso: entry}, auto: {'iso|run': busId} }
 var H = { ps: null, plans: {}, planKey: null, planning: false, open: null, draft: null };
 
@@ -925,6 +1058,9 @@ function getLogFor(ps, cb) {
   if (!LOGS[ps]) LOGS[ps] = load('log_' + ps, null) || emptyLog();
   call('getLog', [ps], function (s) {
     if (s) { s._server = true; LOGS[ps] = s; store('log_' + ps, s); } else LOGS[ps]._server = true;
+    var ch = false;
+    for (var i = 0; i < 14; i++) if (syncLeave(addDays(ps, i))) ch = true;   // keep the yearly leave count right
+    if (ch) saveSettingsAll();
     cb(LOGS[ps]);
   }, function () { cb(LOGS[ps]); });
 }
@@ -1019,7 +1155,7 @@ function fromMins(m) { m = ((m % 1440) + 1440) % 1440; return pad2(Math.floor(m 
 function spareCalc(v) {
   var out = { standby: 0, unpaid: 0, topup: 0, call: 0, sbStart: null, end: null };
   var s = v && v.spare;
-  if (!s || v.type === 'off' || v.type === 'vac' || v.type === 'sick') return out;
+  if (!s || noWork(v.type)) return out;
   if (s.call) out.call = CALL_MIN;
   var drive = v.pieces.reduce(function (a, p) { return a + pieceMins(p); }, 0);
   var S = mins(s.sbStart || s.slot);
@@ -1063,9 +1199,9 @@ function dayView(iso, bookedOnly) {
   }
   var w = workOn(iso), plan = H.plans[iso] || [], rp = runPieces(w.pieces), sp = spareOf(w.pieces), cs = clerkStintOn(iso);
   return {
-    saved: false, type: (rp.length || sp) ? (w.stat ? 'stat' : 'reg') : 'off', notes: withBusNotes('', lg, iso), clcAdd: false,
-    spare: sp ? defaultSpare(sp.spare) : null,
-    clerk: cs && rp.length ? defaultClerk(cs) : null,
+    saved: false, type: w.type || ((rp.length || sp) ? (w.stat ? 'stat' : 'reg') : 'off'), notes: withBusNotes('', lg, iso), clcAdd: false,
+    spare: sp && !w.type ? defaultSpare(sp.spare) : null,
+    clerk: cs && rp.length && !w.type ? defaultClerk(cs) : null,
     pieces: rp.map(function (p, i) {
       var pl = plan[i] || {};
       return {
@@ -1082,7 +1218,7 @@ function dayView(iso, bookedOnly) {
 /** Minutes worked: driving plus paid standby (a top-up to 8 h isn't counted here).
  *  Booking clerk day: your booked bus work is what's paid. With no bus work that day, the clerk session itself counts. */
 function dayMins(v) {
-  if (v.type === 'off' || v.type === 'vac') return 0;
+  if (v.type === 'off' || v.type === 'vac' || v.type === 'lfam' || v.type === 'lmed') return 0;
   var m = v.pieces.reduce(function (s, p) { return s + pieceMins(p); }, 0) + spareCalc(v).standby;
   if (v.clerk && !v.pieces.length) m += clerkMainMins(v.clerk);
   return m;
@@ -1121,7 +1257,7 @@ function bookedDayClc(iso) {
 }
 /** CLC minutes for a day: booked work (or the spare's picked work) + the extra one if ticked. */
 function dayClc(iso, v) {
-  if (v.type === 'off' || v.type === 'vac' || v.type === 'sick') return 0;
+  if (noWork(v.type)) return 0;
   var n = v.spare ? Math.min(CLC_DAY_MAX, clcCount(v.spare.clc)) : (v.pieces.length ? bookedDayClc(iso) : 0);
   return (n + (v.clcAdd ? 1 : 0)) * CLC_MIN;
 }
@@ -1147,8 +1283,7 @@ function ratesFor(iso) {
  * thousandths of a dollar and rounded the way the paystub does (37.910 x 25% = 9.478).
  * Every rule goes by the day the shift STARTS: a whole shift sits in the row of its start day.
  */
-var PAID_DAY_MIN = 480;              // stat, vacation, short sick days pay 8 h
-var SICK_FULL_MIN = 534;             // sick days of 8:54 or more pay the full day
+var PAID_DAY_MIN = 480;              // stat, vacation, legislative leave pay 8 h (sick with no shift times too)
 var SUN_LATE_MIN = 23 * 60 + 30;     // Sunday shift finishing after 23:30 gets +50% instead of +25%
 var LOOSE_DAILY_MIN = 480;           // a day with a loose piece (biddable tripper) pays daily OT after 8 h
 var PAY_LINES = [                    // code, paystub name, % of regular rate
@@ -1159,6 +1294,8 @@ var PAY_LINES = [                    // code, paystub name, % of regular rate
   ['ot', 'Overtime Time & Half', 150],
   ['sick', 'IPP (90% paid)', 90],
   ['vac', 'Vacation Leave - Paid', 100],
+  ['lfam', 'Legislative Leave - Family', 100],
+  ['lmed', 'Legislative Leave - Medical Appt', 100],
   ['callup', 'Callup', 100],
   ['clerk', 'Booking Clerk Premium', 0],   // fixed $/h (CLERK_PREM_M), not a % of regular
   ['sun25', 'Sunday Premium (25%)', 25],
@@ -1206,18 +1343,44 @@ function bookedMins(iso) {
   }
   return Math.max(0, total - bookedDayClc(iso) * CLC_MIN);   // work time: booked CLC breaks left out
 }
+/** Booked off sick at `off`: the day's pieces cut at that time (what you actually worked). */
+function cutAt(v, off) {
+  var o = mins(off); if (o == null) return v;
+  var spans = [], prevEnd = null;
+  v.pieces.forEach(function (p) {
+    var a = mins(p.start), b = mins(p.finish);
+    if (a == null || b == null) { spans.push(null); return; }
+    if (prevEnd != null) { while (a < prevEnd - 720) a += 1440; }
+    while (b < a) b += 1440;
+    prevEnd = b; spans.push([a, b]);
+  });
+  var first = null;
+  spans.forEach(function (x) { if (x && (first == null || x[0] < first)) first = x[0]; });
+  if (first == null) return v;
+  if (o < first && first - o > 360) o += 1440;   // booked off after midnight
+  var x = clone(v);
+  x.pieces = [];
+  v.pieces.forEach(function (p, i) {
+    var sp = spans[i];
+    if (!sp || sp[1] <= o) { x.pieces.push(clone(p)); return; }
+    if (sp[0] < o) { var q = clone(p); q.finish = fromMins(o); x.pieces.push(q); }
+  });
+  return x;
+}
 /**
  * One pay period: hours by type, and pay lines like the paystub.
  * - Stat day (stat type, or a stat date in My work): 8 h regular, plus 1.5x for hours worked. No Sunday premium.
  * - Overtime day: all 1.5x.  Regular day: extra past booked work / daily / period limits become OT if those are on.
  * - Day with a loose piece (biddable tripper): first 8 h regular (they count toward the 80), the rest daily OT.
- * - Sick: 90%, 8 h, or the whole day if it's 8:54+.  Vacation: 8 h regular.
+ * - Sick: 90% of your whole shift, however long it is (8:05 shift = 8:05 at 90%). No shift times = 8 h.
+ * - Booked off sick mid-shift (v.sickOff on a regular day): regular for the time worked, the rest of the shift at 90%.
+ * - Vacation: 8 h regular.  Legislative leave: 8 h regular (family: first 3 a year, then unpaid). None of these count toward OT.
  * - Sunday: +25% on every hour worked (OT too), or +50% if the shift finishes after 23:30. Premium adds pay, not hours.
  */
 function calcPeriod(ps) {
   var P = settings.pay;
   var cap = P.otPeriodOn ? durMins(P.otPeriod, 4800) : Infinity, dayCap = durMins(P.otDailyAfter, 480);
-  var out = { days: {}, clc: 0, reg: 0, ot: 0, stat: 0, statPaid: 0, sick: 0, vac: 0, sun: 0, call: 0, topup: 0, total: 0, clerk: 0, ext: 0,
+  var out = { days: {}, clc: 0, reg: 0, ot: 0, stat: 0, statPaid: 0, sick: 0, vac: 0, lfam: 0, lmed: 0, unpaid: 0, sun: 0, call: 0, topup: 0, total: 0, clerk: 0, ext: 0,
     lines: [], cents: 0, pay: 0, payOk: true }, regSoFar = 0, byKey = {};
   // General spare every working day of the period -> OT daily after 8 h instead of after 80 h.
   // Any booked shift (booked spare, regular run, worked stat) in the period cancels that.
@@ -1241,10 +1404,13 @@ function calcPeriod(ps) {
     byKey[key].min += min;
   }
   for (var i = 0; i < 14; i++) {
-    var iso = addDays(ps, i), v = views[i], m = dayMins(v), sc = spareCalc(v);
+    var iso = addDays(ps, i), v0 = views[i];
+    var v = v0.type === 'reg' && v0.sickOff ? cutAt(v0, v0.sickOff) : v0;   // booked off sick: only the part worked
+    var m = dayMins(v), sc = spareCalc(v);
     var worked = v.type === 'reg' || v.type === 'ot' || v.type === 'stat';
-    var d = { v: v, m: m, sc: sc, spare: !!v.spare, reg: 0, ot: 0, stat: 0, statPaid: 0, sick: 0, vac: 0, sun: 0, sunPct: 0,
+    var d = { v: v0, vx: v, m: m, sc: sc, spare: !!v.spare, reg: 0, ot: 0, stat: 0, statPaid: 0, sick: 0, sickPart: 0, vac: 0, lfam: 0, lmed: 0, unpaid: 0, sun: 0, sunPct: 0,
       call: worked ? sc.call : 0, topup: 0, isStat: false, clerk: 0, xot: 0, ext: 0, clc: worked ? Math.min(dayClc(iso, v), m) : 0 };
+    if (v !== v0) d.sick = d.sickPart = Math.max(0, dayMins(v0) - m);
     var w = m - d.clc;   // work time: the clock time minus CLC breaks. This is what counts toward the 80 / OT.
     d.w = w;
     d.isStat = v.type === 'stat' || isStatDate(iso);
@@ -1254,9 +1420,12 @@ function calcPeriod(ps) {
     } else if (v.type === 'ot') {
       d.ot = w;
     } else if (v.type === 'sick') {
-      d.sick = m >= SICK_FULL_MIN ? m : PAID_DAY_MIN;
+      d.sick = m > 0 ? m : PAID_DAY_MIN;   // the whole shift at 90%, however long
     } else if (v.type === 'vac') {
       d.vac = PAID_DAY_MIN;
+    } else if (v.type === 'lfam' || v.type === 'lmed') {
+      d.leaveNo = leaveNo(iso, v.type);
+      if (d.leaveNo <= LEAVE_PAID[v.type]) d[v.type] = PAID_DAY_MIN; else d.unpaid = PAID_DAY_MIN;
     } else if (v.type === 'reg' && v.clerk && !v.pieces.length && !v.spare) {
       d.ot = w;   // clerk shift on a weekday off: all OT (not toward the 80), premium added below
     } else if (v.type === 'reg') {
@@ -1292,8 +1461,8 @@ function calcPeriod(ps) {
       d.sun = w + d.xot; d.sunPct = end != null && end > SUN_LATE_MIN ? 50 : 25;
     }
     add('reg', iso, d.reg); add('ot', iso, d.ot); add('statw', iso, d.stat); add('statp', iso, d.statPaid); add('clc', iso, d.clc);
-    add('sick', iso, d.sick); add('vac', iso, d.vac); add('callup', iso, d.call); add('clerk', iso, d.clerk); add(d.sunPct === 50 ? 'sun50' : 'sun25', iso, d.sun);
-    ['reg', 'ot', 'stat', 'statPaid', 'sick', 'vac', 'sun', 'call', 'topup', 'clerk', 'ext', 'clc'].forEach(function (k) { out[k] += d[k]; });
+    add('sick', iso, d.sick); add('vac', iso, d.vac); add('lfam', iso, d.lfam); add('lmed', iso, d.lmed); add('callup', iso, d.call); add('clerk', iso, d.clerk); add(d.sunPct === 50 ? 'sun50' : 'sun25', iso, d.sun);
+    ['reg', 'ot', 'stat', 'statPaid', 'sick', 'vac', 'lfam', 'lmed', 'unpaid', 'sun', 'call', 'topup', 'clerk', 'ext', 'clc'].forEach(function (k) { out[k] += d[k]; });
     if (worked) out.total += w + d.xot;
     out.days[iso] = d;
   }
@@ -1358,6 +1527,9 @@ function drawHours() {
   if (c.statPaid) extra.push('Stat pay ' + hm(c.statPaid));
   if (c.sick) extra.push('Sick ' + hm(c.sick));
   if (c.vac) extra.push('Vacation ' + hm(c.vac));
+  if (c.lfam) extra.push('Family leave ' + hm(c.lfam));
+  if (c.lmed) extra.push('Medical leave ' + hm(c.lmed));
+  if (c.unpaid) extra.push('Unpaid leave ' + hm(c.unpaid));
   if (c.sun) extra.push('Sunday premium ' + hm(c.sun));
   if (c.clc) extra.push('CLC breaks ' + hm(c.clc));
   if (c.call) extra.push('Call pay ' + hm(c.call));
@@ -1398,11 +1570,15 @@ function dayRowHtml(iso, d, isToday) {
   if (v.type === 'vac') {
     h += '<span class="muted">Vacation</span>'; paidOnly = d.vac || d.statPaid;
   } else if (v.type === 'sick') {
-    h += '<span class="muted">Sick' + (m ? ' (booked ' + hm(m) + ')' : '') + '</span>'; paidOnly = d.sick || d.statPaid;
+    h += '<span class="muted">Sick' + (m ? ' (shift ' + hm(m) + ' at 90%)' : '') + '</span>'; paidOnly = d.sick || d.statPaid;
+  } else if (v.type === 'lfam' || v.type === 'lmed') {
+    h += '<span class="muted">' + typeName(v.type) + ' · ' + (d.leaveNo || '?') + ' of ' + LEAVE_MAX[v.type] + ' this year' +
+      (d.unpaid ? (d.leaveNo > LEAVE_MAX[v.type] ? ' · over the limit, unpaid' : ' · unpaid') : '') + '</span>';
+    paidOnly = d.lfam || d.lmed || d.statPaid;
   } else if (v.type === 'off' || (!v.pieces.length && !v.spare)) {
     h += '<span class="muted">Off' + (d.isStat ? ' · stat pay' : '') + '</span>'; paidOnly = d.statPaid;
   } else {
-    var tl = v.pieces.map(function (p) { return esc(p.start || '?') + '–' + esc(p.finish || '?'); });
+    var tl = (d.vx || v).pieces.map(function (p) { return esc(p.start || '?') + '–' + esc(p.finish || '?'); });
     if (v.clerk) {
       tl = ['Clerk ' + esc(v.clerk.start || '?') + '–' + esc(v.clerk.finish || '?')];
       if (v.clerk.xStart || v.clerk.xFinish) tl.push('Extra ' + esc(v.clerk.xStart || '?') + '–' + esc(v.clerk.xFinish || '?'));
@@ -1422,13 +1598,14 @@ function dayRowHtml(iso, d, isToday) {
     h += '<div class="meta">' + meta + '</div>';
   }
   var tags = '';
-  if (v.type !== 'reg' && v.type !== 'off' && !(d.isStat && v.type === 'stat')) tags += '<span class="tag ' + v.type + '">' + typeName(v.type) + '</span>';
+  if (v.type !== 'reg' && v.type !== 'off' && v.type !== 'lfam' && v.type !== 'lmed' && !(d.isStat && v.type === 'stat')) tags += '<span class="tag ' + v.type + '">' + typeName(v.type) + '</span>';
   if (d.isStat) tags += '<span class="tag stat">Stat' + (d.stat ? ' 1.5× + 8 h' : ' 8 h') + '</span>';
   if (d.loose) tags += '<span class="tag">Loose piece</span>';
+  if (d.sickPart || (v.type === 'reg' && v.sickOff)) tags += '<span class="tag sick">Booked off sick ' + esc(v.sickOff) + ' · ' + hm(d.sickPart) + ' at 90%</span>';
   if (d.clc) tags += '<span class="tag">CLC ' + hm(d.clc) + '</span>';
   if (d.ext) tags += '<span class="tag">Extended +' + hm(d.ext) + '</span>';
-  if (v.clerk && v.type !== 'off' && v.type !== 'vac' && v.type !== 'sick') tags += '<span class="tag">Clerk +$0.50 × ' + hm(d.clerk) + '</span>';
-  if (d.spare && v.type !== 'off' && v.type !== 'vac' && v.type !== 'sick') {
+  if (v.clerk && !noWork(v.type)) tags += '<span class="tag">Clerk +$0.50 × ' + hm(d.clerk) + '</span>';
+  if (d.spare && !noWork(v.type)) {
     tags += '<span class="tag spare">Spare</span>';
     if (d.call) tags += '<span class="tag">Call ' + hm(d.call) + '</span>';
     if (d.sc.unpaid) tags += '<span class="tag">Unpaid ' + hm(d.sc.unpaid) + '</span>';
@@ -1452,6 +1629,15 @@ function editorHtml(iso) {
   h += '<div class="row"><div class="grow"><label class="f">Day type</label><select id="eType">' +
     TYPES.map(function (t) { return '<option value="' + t[0] + '"' + (v.type === t[0] ? ' selected' : '') + '>' + t[1] + '</option>'; }).join('') +
     '</select></div></div>';
+  if (v.type === 'sick') h += '<div class="sub" style="margin-top:4px">Sick pays your whole shift at 90%, however long it is. Keep your shift times below.</div>';
+  if (v.type === 'lfam' || v.type === 'lmed') {
+    var ln = leaveNo(iso, v.type);
+    h += '<div class="sub" style="margin-top:4px">This is leave day <b>' + ln + ' of ' + LEAVE_MAX[v.type] + '</b> for ' + iso.slice(0, 4) + '. ' +
+      (ln > LEAVE_MAX[v.type] ? 'That\'s over the yearly limit, so it\'s unpaid.' : ln > LEAVE_PAID[v.type] ? 'Unpaid (only the first ' + LEAVE_PAID[v.type] + ' are paid).' : 'Paid 8 h, doesn\'t count toward OT.') + '</div>';
+  }
+  if (v.type === 'reg' && v.pieces.length) h += '<div class="row" style="gap:6px;margin-top:8px;font-size:14px;align-items:center"><span>Booked off sick at</span>' +
+    '<input id="eSickOff" class="tm" style="width:76px" maxlength="5" inputmode="numeric" value="' + esc(v.sickOff || '') + '" placeholder="time" autocomplete="off"></div>' +
+    '<div class="sub" style="margin-left:2px">If you went home sick part way through. You\'re paid regular up to then, and sick pay (90%) covers the rest of the shift.</div>';
   h += '<label class="row" style="gap:6px;margin-top:8px;cursor:pointer;font-size:14px"><input type="checkbox" id="eSpare" style="width:auto"' +
     (v.spare ? ' checked' : '') + '>General spare day</label>';
   if (v.spare) {
@@ -1503,6 +1689,7 @@ function readEditor() {
   var v = H.draft; if (!v) return;
   var t = document.getElementById('eType'); if (t) v.type = t.value;
   var n = document.getElementById('eNotes'); if (n) v.notes = n.value;
+  var so = document.getElementById('eSickOff'); if (so) v.sickOff = so.value.trim();
   if (v.spare && document.getElementById('eSlot')) {
     v.spare.slot = document.getElementById('eSlot').value.trim();
     v.spare.sbStart = document.getElementById('eSb').value.trim();
@@ -1551,6 +1738,7 @@ function wireHours() {
     b.onclick = function () { readEditor(); H.draft.pieces.splice(+b.getAttribute('data-j'), 1); drawHours(); };
   });
   document.getElementById('eClose').onclick = function () { H.open = null; H.draft = null; drawHours(); };
+  document.getElementById('eType').onchange = function () { readEditor(); drawHours(); };
   document.getElementById('eSpare').onchange = function () {
     readEditor();
     if (this.checked) {
@@ -1570,7 +1758,8 @@ function wireHours() {
   var rs = document.getElementById('eReset');
   if (rs) rs.onclick = function () {
     var ps = periodStartOf(iso); delete LOGS[ps].days[iso];
-    saveLogFor(ps); H.open = null; H.draft = null; drawHours();
+    saveLogFor(ps); if (syncLeave(iso)) saveSettingsAll();
+    H.open = null; H.draft = null; drawHours();
   };
   document.getElementById('eSave').onclick = function () {
     readEditor();
@@ -1596,12 +1785,16 @@ function wireHours() {
       if (!c1 || !c2 || x1 === null || x2 === null || !x1 !== !x2) { toast('Check the clerk times (start and finish needed, 24 h like 1000; extra needs both or neither)'); return; }
       clerk = { start: c1, finish: c2, xStart: x1 || '', xFinish: x2 || '' };
     }
+    var off = v.type === 'reg' && pieces.length ? normTime(v.sickOff) : '';
+    if (off === null) { toast('Check the "Booked off sick" time (24 h, like 1320)'); return; }
     var ps = periodStartOf(iso);
     LOGS[ps].days[iso] = { type: v.type, pieces: pieces, notes: v.notes.trim() };
+    if (off) LOGS[ps].days[iso].sickOff = off;
     if (spare) LOGS[ps].days[iso].spare = spare;
     if (clerk) LOGS[ps].days[iso].clerk = clerk;
     if (v.clcAdd) LOGS[ps].days[iso].clcAdd = true;
-    saveLogFor(ps); H.open = null; H.draft = null; drawHours();
+    saveLogFor(ps); if (syncLeave(iso)) saveSettingsAll();
+    H.open = null; H.draft = null; drawHours();
   };
 }
 
@@ -1714,13 +1907,13 @@ function pieceHtml(p, delAttr) {
 /** The piece list for a My work day key ('w|i', 'h|sun|d', 's|i'). Returns a copy for holiday weeks; use setWorkList to save. */
 function workList(k) {
   var p = k.split('|');
-  if (p[0] === 'w') return settings.week[+p[1]] || (settings.week[+p[1]] = []);
+  if (p[0] === 'w') return BK.week[+p[1]] || (BK.week[+p[1]] = []);
   if (p[0] === 'h') return hGet(p[1], +p[2]);
   return settings.special[+p[1]].pieces;
 }
 function setWorkList(k, list) {
   var p = k.split('|');
-  if (p[0] === 'w') settings.week[+p[1]] = list; else if (p[0] === 'h') hSet(p[1], +p[2], list); else settings.special[+p[1]].pieces = list;
+  if (p[0] === 'w') BK.week[+p[1]] = list; else if (p[0] === 'h') hSet(p[1], +p[2], list); else settings.special[+p[1]].pieces = list;
 }
 function editDayKey() { var p = WEDIT.split('|'); p.pop(); return p.join('|'); }
 /** Other days that have the same run piece (same run + start), where "change them too" applies. */
@@ -1786,17 +1979,33 @@ function adderHtml(kind, idx) {
   }
   return h + '<div class="row" style="margin-top:6px"><button class="small primary aBtn">Add</button></div>';
 }
+var BKWHICH = 'cur';   // My work shows 'cur' (this booking) or 'next' (upcoming)
+function syncBK() { BK = BKWHICH === 'next' && settings.next ? settings.next : settings; }
 function renderWork() {
-  document.getElementById('wStart').value = settings.bookingStart || '';
-  document.getElementById('wEnd').value = settings.bookingEnd || '';
+  var showNone = BKWHICH === 'next' && !settings.next;
+  syncBK();
+  [].forEach.call(document.querySelectorAll('#bkSeg button'), function (b) { b.classList.toggle('on', b.getAttribute('data-bk') === BKWHICH); });
+  document.getElementById('bkNone').classList.toggle('hidden', !showNone);
+  document.getElementById('bkBody').classList.toggle('hidden', showNone);
+  document.getElementById('rotCard').classList.toggle('hidden', showNone);
+  document.getElementById('bkDel').classList.toggle('hidden', BKWHICH !== 'next');
+  var n = settings.next;
+  if (showNone) { renderSpecialEtc(); return; }
+  document.getElementById('bkNote').innerHTML = BKWHICH === 'next'
+    ? 'Your upcoming booking. ' + (n.bookingStart ? 'It takes over by itself on <b>' + prettyDate(n.bookingStart) + '</b>.' : 'Set its <b>Start</b> date so the app knows when to switch.') +
+      ' Holidays, stats, vacations and clerk dates below go by date, so add them any time.'
+    : 'Your regular work applies between these dates. Leave Finish blank if you\'re not sure yet.' +
+      (n && n.bookingStart ? ' Your upcoming booking takes over on <b>' + prettyDate(n.bookingStart) + '</b>.' : '');
+  document.getElementById('wStart').value = BK.bookingStart || '';
+  document.getElementById('wEnd').value = BK.bookingEnd || '';
   var h = '', thisWeek = weekNo(serviceDate());
-  document.getElementById('wHoliday').checked = !!settings.holiday;
-  document.getElementById('rotTitle').textContent = settings.holiday ? 'Holiday spare: work for each week' : '2-week rotation';
-  document.getElementById('rotCopy').style.display = settings.holiday ? 'none' : '';
-  if (settings.holiday) {
+  document.getElementById('wHoliday').checked = !!BK.holiday;
+  document.getElementById('rotTitle').textContent = BK.holiday ? 'Holiday spare: work for each week' : '2-week rotation';
+  document.getElementById('rotCopy').style.display = BK.holiday ? 'none' : '';
+  if (BK.holiday) {
     var wks = bookingWeeks(), today = serviceDate();
     if (!wks.length) h = '<div class="sub" style="margin-top:8px">Set your booking <b>Start</b> date above to list the weeks.</div>';
-    else if (!settings.bookingEnd) h = '<div class="sub" style="margin-top:8px">No booking Finish date yet, so 13 weeks are shown. Set Finish to show the exact weeks.</div>';
+    else if (!BK.bookingEnd) h = '<div class="sub" style="margin-top:8px">No booking Finish date yet, so 13 weeks are shown. Set Finish to show the exact weeks.</div>';
     wks.forEach(function (sun, n) {
       var cur = sundayOf(today) === sun;
       h += '<div class="wk" style="margin-top:' + (n ? 14 : 6) + 'px">Week ' + (n + 1) + ' · Sun ' + shortDate(sun) + ' – Sat ' + shortDate(addDays(sun, 6)) + (cur ? ' · this week' : '') + '</div>';
@@ -1812,7 +2021,7 @@ function renderWork() {
   } else [0, 1].forEach(function (w) {
     h += '<div class="wk" style="margin-top:' + (w ? 14 : 6) + 'px">Week ' + (w + 1) + (thisWeek === w + 1 ? ' · this week' : '') + '</div>';
     for (var d = 0; d < 7; d++) {
-      var i = w * 7 + d, ps = settings.week[i] || [];
+      var i = w * 7 + d, ps = BK.week[i] || [];
       h += '<div class="dayrow"><div class="row"><div class="dname">' + DAYS_SUN[d] + '</div><div class="grow">' +
         (ps.length ? ps.map(function (p, j) { return pieceHtml(p, 'data-del="w|' + i + '|' + j + '"'); }).join('') : '<span class="muted">Off</span>') +
         ' <button class="link" data-open="w' + i + '">+ add</button></div></div>' +
@@ -1821,18 +2030,39 @@ function renderWork() {
     }
   });
   document.getElementById('weekRows').innerHTML = h;
-
+  renderSpecialEtc();
+}
+var LEAVE_TYPES = ['vac', 'lfam', 'lmed'];
+function sTypeSel(idx, cur) {
+  return '<select data-stype="' + idx + '" style="width:auto;font-size:14px;padding:3px 6px">' +
+    [['', 'As booked'], ['vac', 'Vacation'], ['lfam', 'Leg. Leave (Family)'], ['lmed', 'Leg. Leave (Medical Appt)']].map(function (o) {
+      return '<option value="' + o[0] + '"' + ((cur || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+    }).join('') + '</select>';
+}
+function plainLeave(sp) { return sp.type && sp.mode === 'off' && !sp.stat; }
+function renderSpecialEtc() {
   settings.special.sort(function (a, b) { return a.date < b.date ? -1 : 1; });
-  var s = '';
-  settings.special.forEach(function (sp, i) {
+  var s = '', L = settings.special;
+  for (var i = 0; i < L.length; i++) {
+    var sp = L[i];
+    if (plainLeave(sp)) {   // vacation / leave: neighbouring days of the same kind show as one line
+      var grp = [i];
+      while (i + 1 < L.length && plainLeave(L[i + 1]) && L[i + 1].type === sp.type && L[i + 1].date <= addDays(L[grp[grp.length - 1]].date, 4)) grp.push(++i);
+      var last = L[grp[grp.length - 1]];
+      s += '<div class="dayrow"><div><b>' + prettyDate(sp.date) +
+        (grp.length > 1 ? ' – ' + prettyDate(last.date) + '</b> <span class="sub">' + grp.length + ' work days</span>' : '</b>') + '</div>' +
+        '<div class="row" style="margin-top:6px;gap:6px">' + sTypeSel(grp.join(','), sp.type) + '<span class="grow"></span><button class="small" data-sdel="' + grp.join(',') + '">Delete</button></div>' +
+        (sp.type !== 'vac' ? '<div class="sub" style="margin-top:2px">' + grp.map(function (k) { return leaveText(L[k].date, sp.type); }).join(' · ') + '</div>' : '') + '</div>';
+      continue;
+    }
     s += '<div class="dayrow"><div class="row"><div class="grow"><b>' + prettyDate(sp.date) + '</b> <span class="sub">Week ' + weekNo(sp.date) + '</span></div>' +
       '<label class="row" style="gap:4px;cursor:pointer;font-size:14px"><input type="checkbox" data-sstat="' + i + '" style="width:auto"' + (sp.stat ? ' checked' : '') + '>Stat</label>' +
       '<button class="small" data-sdel="' + i + '">Delete</button></div>' +
-      '<div class="seg" style="margin-top:6px">' + [['off', 'Off'], ['regular', 'Regular'], ['custom', 'Custom']].map(function (m) {
+      '<div class="row" style="margin-top:6px;gap:6px;flex-wrap:wrap"><div class="seg">' + [['off', 'Off'], ['regular', 'Regular'], ['custom', 'Custom']].map(function (m) {
         return '<button data-smode="' + i + '|' + m[0] + '"' + (sp.mode === m[0] ? ' class="on"' : '') + '>' + m[1] + '</button>';
-      }).join('') + '</div>';
+      }).join('') + '</div>' + sTypeSel(i, sp.type) + '</div>';
     if (sp.mode === 'regular') {
-      var reg = settings.week[rotIdx(sp.date)] || [];
+      var reg = bookedOn(sp.date).pieces;
       s += '<div class="sub" style="margin-top:4px">Your usual ' + DAYS_SUN[rotIdx(sp.date) % 7] + ' Week ' + weekNo(sp.date) + ' work: ' +
         (reg.length ? reg.map(function (p) { return p.spare ? 'Spare ' + esc(p.spare) : esc(p.run) + (p.relief ? ' ' + esc(p.relief) : ''); }).join(', ') : 'none (that day is off)') + '</div>';
     } else if (sp.mode === 'custom') {
@@ -1841,7 +2071,10 @@ function renderWork() {
         (WEDIT && editDayKey() === 's|' + i ? pieceEditorHtml('s|' + i) : '');
     }
     s += '</div>';
-  });
+  }
+  var yr = serviceDate().slice(0, 4), fu = leaveCount(yr, 'lfam'), mu = leaveCount(yr, 'lmed');
+  document.getElementById('leaveUsed').innerHTML = '<b>Legislative leave ' + yr + '</b> (resets Jan 1, doesn\'t carry over): Family ' + fu + ' of ' + LEAVE_MAX.lfam +
+    ' (first ' + LEAVE_PAID.lfam + ' paid) · Medical ' + mu + ' of ' + LEAVE_MAX.lmed + '. Counts days entered here and on the Hours tab.';
   document.getElementById('specialRows').innerHTML = s || '<div class="dayrow muted">None yet.</div>';
   document.getElementById('clerkRows').innerHTML = (settings.clerk || []).map(function (c, i) {
     return '<div class="dayrow"><div class="row"><div class="grow"><b>' + prettyDate(c.from) + ' – ' + (c.to ? prettyDate(c.to) : 'open') + '</b>' +
@@ -1895,7 +2128,7 @@ function wireWork() {
       if (k === 'w') {
         var days = [].map.call(wrap.querySelectorAll('.dchip.on'), function (c) { return +c.getAttribute('data-d'); });
         if (!days.length) { toast('Pick at least one day'); return; }
-        days.forEach(function (d) { settings.week[d] = noSpare(settings.week[d]); settings.week[d].push(clone(piece)); });
+        days.forEach(function (d) { BK.week[d] = noSpare(BK.week[d]); BK.week[d].push(clone(piece)); });
         toast('Added to ' + days.length + ' day' + (days.length > 1 ? 's' : ''));
       } else if (k === 'h') {
         var hsun = String(ri.getAttribute('data-i')).split('_')[0];
@@ -1914,7 +2147,7 @@ function wireWork() {
         var hl = hGet(p[1], +p[2]); hl[+p[3]].clc = (clcCount(hl[+p[3]].clc) + 1) % 3; hSet(p[1], +p[2], hl);
         return workChanged();
       }
-      var pc = p[0] === 'w' ? settings.week[+p[1]][+p[2]] : settings.special[+p[1]].pieces[+p[2]];
+      var pc = p[0] === 'w' ? BK.week[+p[1]][+p[2]] : settings.special[+p[1]].pieces[+p[2]];
       pc.clc = (clcCount(pc.clc) + 1) % 3;
       workChanged();
     };
@@ -1923,7 +2156,7 @@ function wireWork() {
     b.onclick = function () {
       var p = b.getAttribute('data-del').split('|'); WEDIT = null;
       if (p[0] === 'h') { var hl = hGet(p[1], +p[2]); hl.splice(+p[3], 1); hSet(p[1], +p[2], hl); }
-      else if (p[0] === 'w') settings.week[+p[1]].splice(+p[2], 1); else settings.special[+p[1]].pieces.splice(+p[2], 1);
+      else if (p[0] === 'w') BK.week[+p[1]].splice(+p[2], 1); else settings.special[+p[1]].pieces.splice(+p[2], 1);
       workChanged();
     };
   });
@@ -1968,7 +2201,25 @@ function wireWork() {
     c.onchange = function () { settings.special[+c.getAttribute('data-sstat')].stat = c.checked; workChanged(); };
   });
   [].forEach.call(root.querySelectorAll('[data-sdel]'), function (b) {
-    b.onclick = function () { WEDIT = null; settings.special.splice(+b.getAttribute('data-sdel'), 1); workChanged(); };
+    b.onclick = function () {
+      WEDIT = null;
+      var idx = b.getAttribute('data-sdel').split(',').map(Number).sort(function (x, y) { return y - x; });
+      var dates = idx.map(function (k) { return settings.special[k].date; });
+      idx.forEach(function (k) { settings.special.splice(k, 1); });
+      dates.forEach(syncLeave);
+      workChanged();
+    };
+  });
+  [].forEach.call(root.querySelectorAll('[data-stype]'), function (el) {
+    el.onchange = function () {
+      var t = el.value;
+      el.getAttribute('data-stype').split(',').forEach(function (k) {
+        var sp = settings.special[+k];
+        if (t) sp.type = t; else delete sp.type;
+        syncLeave(sp.date);
+      });
+      workChanged();
+    };
   });
   [].forEach.call(root.querySelectorAll('[data-cdel]'), function (b) {
     b.onclick = function () { settings.clerk.splice(+b.getAttribute('data-cdel'), 1); workChanged(); };
@@ -1976,24 +2227,75 @@ function wireWork() {
 }
 function copyWeek(from, to) {
   if (!confirm('Replace everything in Week ' + (to + 1) + ' with a copy of Week ' + (from + 1) + '?')) return;
-  for (var d = 0; d < 7; d++) settings.week[to * 7 + d] = clone(settings.week[from * 7 + d] || []);
+  for (var d = 0; d < 7; d++) BK.week[to * 7 + d] = clone(BK.week[from * 7 + d] || []);
   workChanged(); toast('Week ' + (from + 1) + ' copied to Week ' + (to + 1));
 }
 document.getElementById('copy12').onclick = function () { copyWeek(0, 1); };
 document.getElementById('copy21').onclick = function () { copyWeek(1, 0); };
-document.getElementById('wStart').onchange = function () { settings.bookingStart = this.value; workChanged(); };
+document.getElementById('wStart').onchange = function () {
+  var v = this.value;
+  if (BK === settings.next && v) {
+    if (settings.bookingStart && v <= settings.bookingStart) { toast('The upcoming booking has to start after this one (' + prettyDate(settings.bookingStart) + ')'); this.value = BK.bookingStart || ''; return; }
+    if (v <= serviceDate()) toast('That date is today or earlier, so it becomes your booking now');
+    // this booking ends the day before the upcoming one starts
+    if (!settings.bookingEnd || settings.bookingEnd >= v) settings.bookingEnd = addDays(v, -1);
+  }
+  BK.bookingStart = v;
+  if (rollBookings()) BKWHICH = 'cur';
+  workChanged();
+};
 document.getElementById('wHoliday').onchange = function () {
-  settings.holiday = this.checked;
+  BK.holiday = this.checked;
   workChanged();
   toast(this.checked ? 'Holiday spare: add your work for each week' : 'Back to your 2-week rotation');
 };
-document.getElementById('wEnd').onchange = function () { settings.bookingEnd = this.value; workChanged(); };
+document.getElementById('wEnd').onchange = function () {
+  if (this.value && BK.bookingStart && this.value < BK.bookingStart) { toast('Finish is before Start'); this.value = BK.bookingEnd || ''; return; }
+  BK.bookingEnd = this.value; workChanged();
+};
 document.getElementById('sAdd').onclick = function () {
-  var d = document.getElementById('sDate').value;
+  var d = document.getElementById('sDate').value, to = document.getElementById('sTo').value || d, kind = document.getElementById('sKind').value;
   if (!d) { toast('Pick a date first'); return; }
-  if (settings.special.some(function (s) { return s.date === d; })) { toast('That date is already listed'); return; }
-  settings.special.push({ date: d, mode: 'off', stat: false, pieces: [] });
+  if (to < d) { toast('"To" is before "From"'); return; }
+  var days = [];
+  for (var x = d; x <= to && days.length < 62; x = addDays(x, 1)) days.push(x);
+  if (x <= to) { toast('That\'s more than 2 months. Pick a shorter range.'); return; }
+  var leave = LEAVE_TYPES.indexOf(kind) >= 0, note = '';
+  if (leave && days.length > 1) {   // vacation / leave goes on the days you're booked to work, not your days off
+    var work = days.filter(function (x) { return bookedOn(x).pieces.length; });
+    if (work.length) { if (work.length < days.length) note = ' (days off skipped)'; days = work; }
+    else note = ' (couldn\'t tell your days off, so every day was added: delete any you don\'t need)';
+  }
+  var have = {}, added = 0;
+  settings.special.forEach(function (s) { have[s.date] = 1; });
+  days.forEach(function (x) {
+    if (have[x]) return;
+    var e = { date: x, mode: 'off', stat: kind === 'stat', pieces: [] };
+    if (leave) e.type = kind;
+    settings.special.push(e); added++;
+    syncLeave(x);
+  });
+  if (!added) { toast(days.length > 1 ? 'Those dates are already listed' : 'That date is already listed'); return; }
+  document.getElementById('sTo').value = '';
   workChanged();
+  toast('Added ' + added + ' day' + (added > 1 ? 's' : '') + note + (added < days.length ? '. ' + (days.length - added) + ' already listed.' : ''));
+};
+[].forEach.call(document.querySelectorAll('#bkSeg button'), function (b) {
+  b.onclick = function () { BKWHICH = b.getAttribute('data-bk'); WEDIT = null; renderWork(); };
+});
+function newNext(copy) {
+  settings.next = copy ? bookingCopy(settings) : emptyBooking();
+  settings.next.bookingStart = settings.bookingEnd ? addDays(settings.bookingEnd, 1) : '';
+  settings.next.bookingEnd = '';
+  if (copy) settings.next.hweeks = {};   // holiday spare weeks are dated, so they don't carry over
+  BKWHICH = 'next'; workChanged();
+  toast(copy ? 'Copied. Change what\'s different and set the dates.' : 'Set the dates and add your work.');
+}
+document.getElementById('bkNewBlank').onclick = function () { newNext(false); };
+document.getElementById('bkNewCopy').onclick = function () { newNext(true); };
+document.getElementById('bkDel').onclick = function () {
+  if (!confirm('Delete the upcoming booking and all the work you entered for it?')) return;
+  settings.next = null; BKWHICH = 'next'; WEDIT = null; workChanged();
 };
 document.getElementById('cAdd').onclick = function () {
   var f = document.getElementById('cFrom').value, t = document.getElementById('cTo').value;
@@ -2170,6 +2472,14 @@ setInterval(function () {
 
 /* ================= start ================= */
 document.getElementById('connBtn').onclick = function () { showSetup(); };
+/** Upcoming booking switch-over and the one-year clean-up. Saves if anything changed. */
+function housekeeping() {
+  var a = rollBookings(), b = pruneOld();
+  syncBK();
+  return a || b;
+}
+var startChanged = housekeeping();
+if (startChanged) store('settings2', settings);
 setupFromHash();
 if (!API) showSetup();
 document.getElementById('rDate').value = serviceDate();
@@ -2183,7 +2493,7 @@ call('getSettings', [], function (s) {
   if (s && (s.v === 2 || s.v === 3)) {
     var was = s.v;
     settings = migrateSettings(s);
-    if (was !== 3) saveSettingsAll();   // store the upgraded format
+    if (housekeeping() || was !== 3) saveSettingsAll();   // store the upgraded / cleaned-up format
     store('settings2', settings); renderHeader(); renderPay();
     if (tab === 'today') refreshToday(); if (tab === 'work') renderWork(); if (tab === 'hours') { H.planKey = null; renderHours(); }
   }
